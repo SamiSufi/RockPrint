@@ -2,9 +2,19 @@
 
 **Read the rock.** A free, interactive first-pass petrophysics studio for LAS and CSV well logs. Built with Python, Streamlit, Plotly, NumPy and pandas.
 
+## v1.1 — Animated workstation
+
+- 3D property column: rotate and zoom a cylindrical visualization of interpreted log samples; play the progressive depth reveal. The radius is arbitrary, and no lateral geology is inferred.
+- Depth scanner: synchronized moving depth cursor across gamma ray, selected property and pay classification.
+- Pay cutoff playback: animate changes to minimum effective porosity while holding the selected shale and water saturation cutoffs fixed; computed net pay uses exact clipped sample supports.
+- Compact workstation navigation; render only the chosen view.
+- Animation views accept up to 800 samples per selected interval to bound browser memory. Narrow the interval for larger wells; static interpretation continues using the full dataset.
+- Use Play/Pause and the frame slider in the Plotly figure. The 3D property view is a visualization of one well, not a 3D geomodel.
+- The new animation implementation is separate from the existing interpretation engine. Live browser playback has not yet been validated.
+
 ## Deploy on Streamlit Community Cloud
 1. Extract the ZIP. Create a public GitHub repository named `RockPrint`.
-2. Upload the contents of the extracted folder to the repository root, including `app.py`, `engine.py`, `charts.py`, `requirements.txt`, `sample_well.csv`, and `.streamlit/config.toml` (optional theme). Do not upload confidential field data.
+2. Upload the contents of the extracted folder to the repository root, including `app.py`, `engine.py`, `charts.py`, `visuals.py`, `requirements.txt`, `sample_well.csv`, and `.streamlit/config.toml` (optional theme). Do not upload confidential field data.
 3. Go to https://share.streamlit.io/, choose Create app, select your repository and branch, and set the main file path to `app.py`.
 4. Deploy. The default screen contains a synthetic well and needs no external data or API key.
 
