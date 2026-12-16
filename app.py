@@ -6,11 +6,22 @@ import pandas as pd
 import streamlit as st
 from engine import Settings, prepare, interpret, summarize, intervals, demo
 from charts import tracks, pickett, sensitivity_plot
+from visuals import PROPERTIES, scanner, column, cutoff
 
 st.set_page_config(page_title='RockPrint | Petrophysics Studio',page_icon='◈',layout='wide')
 st.markdown('''<style>
-.block-container{max-width:1500px;padding-top:2rem;padding-bottom:3rem} [data-testid="stSidebar"]{border-right:1px solid #dddcd0} [data-testid="stMetric"]{background:#fffefa;border:1px solid #dedfd4;border-radius:9px;padding:14px 17px} [data-testid="stMetricValue"]{font-size:2rem;color:#245b4e} .brand{font-size:13px;font-weight:700;letter-spacing:.19em;color:#197b68} .hero{font-size:clamp(35px,5vw,64px);font-weight:750;letter-spacing:-.065em;line-height:1.08;margin:8px 0;color:#23352e} .sub{font-size:16px;color:#59655d;margin-bottom:20px} div[data-testid="stTabs"] button{font-weight:650} </style>''',unsafe_allow_html=True)
-st.markdown('<div class="brand">◈ ROCKPRINT / PETROPHYSICS STUDIO &nbsp;·&nbsp; V1.0</div><div class="hero">Read the rock.</div><div class="sub">From raw well logs to an auditable reservoir interpretation.</div>',unsafe_allow_html=True)
+.block-container{max-width:1700px;padding-top:2rem;padding-bottom:3rem}
+[data-testid="stSidebar"]{border-right:1px solid #d3d8cc;background:#eef0e9}
+[data-testid="stMetric"]{background:#fffefa;border:1px solid #d6dbd0;border-top:3px solid #197b68;border-radius:6px;padding:12px 16px}
+[data-testid="stMetricValue"]{font-size:2rem;color:#24483d;letter-spacing:-.035em}
+.brandbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #cdd3c7;padding:8px 0 16px;margin-bottom:18px}
+.brandname{font-size:32px;letter-spacing:-.065em;font-weight:800;color:#23352e}
+.brandmeta{font-size:11px;font-weight:650;letter-spacing:.15em;color:#657468;text-transform:uppercase}
+.brandaccent{color:#197b68}
+[data-testid="stRadio"] [role="radiogroup"]{gap:1rem;flex-wrap:wrap}
+[data-testid="stPlotlyChart"]{border:1px solid #d9ddd2;border-radius:6px;overflow:hidden;background:#fffefa}
+</style>''',unsafe_allow_html=True)
+st.markdown('<div class="brandbar"><div class="brandname"><span class="brandaccent">◈</span> rockprint.</div><div class="brandmeta">Petrophysics workstation &nbsp; / &nbsp; 1.1</div></div>',unsafe_allow_html=True)
 
 ALIASES={'DEPTH':['DEPTH','DEPT','MD','DEPTH_M','DEPTH_FT','DEPTH (M)','DEPTH (FT)'],'GR':['GR','GAMMA','GAMMA_RAY','CGR','SGR'],'RHOB':['RHOB','DEN','RHOZ','DENS','BD'],'RT':['RT','ILD','LLD','RDEP','RESD','AT90','HDRS'],'NPHI':['NPHI','TNPH','NEU','PHIN','CNPOR']}
 
@@ -87,24 +98,41 @@ except Exception as e: st.error(str(e)); st.stop()
 q=t[(t.DEPTH>=top)&(t.DEPTH<=base)]
 source_name=file.name if file else 'RP-01 / synthetic sandstone demo'
 st.caption(f'{source_name}  ·  {len(t):,} unique depth samples  ·  {top:,.2f}–{base:,.2f} m MD')
-if not file: st.info('Synthetic demo well · Upload your own LAS or CSV to start a new interpretation.',icon='ℹ️')
+if not file: st.caption('DEMO DATA / Synthetic well. Upload LAS or CSV in the data panel.')
 if s['unknown']>1e-6: st.warning(f'{s["unknown"]:.2f} m of selected measured-depth interval is unclassified due to invalid samples or gaps. Unknown thickness is excluded from pay and retained in gross.')
 if dupes: st.warning(f'{dupes} duplicate depth rows merged by arithmetic mean. Review repeated measurements before use.')
 fmt=lambda v: f'{v:.1%}' if np.isfinite(v) else '—'
 for col,(label,value) in zip(st.columns(5),[('Net pay · m MD',f'{s["net_pay"]:.2f}'),('Pay / gross',fmt(s['ntg'])),('Pay avg. φe',fmt(s['phi'])),('Pay avg. Sw',fmt(s['sw'])),('Gross · m MD',f'{s["gross"]:.2f}')]): col.metric(label,value)
 
-logtab,cross,sens,report,method=st.tabs(['01  Log interpretation','02  Pickett crossplot','03  Cutoff sensitivity','04  Results & export','05  Methods & QC'])
-with logtab:
+view=st.radio('Workspace',['3D Visual Lab','Log interpretation','Pickett crossplot','Cutoff sensitivity','Results & export','Methods & QC'],horizontal=True,label_visibility='collapsed')
+if view=='3D Visual Lab':
+    st.subheader('Formation visualization')
+    mode=st.radio('Visualization',['3D property column','Depth scanner','Pay cutoff playback'],horizontal=True)
+    prop=st.selectbox('Displayed property',list(PROPERTIES),format_func=lambda k:PROPERTIES[k])
+    st.caption('Play to animate, or scrub through the frames. Green: cutoff-defined pay; beige: non-pay; gray: invalid. The 3D sleeve is a single-well log visualization with arbitrary radius, not a reconstructed geological volume.')
+    try:
+        if mode=='3D property column':
+            fig=column(t,top,base,prop)
+        elif mode=='Depth scanner':
+            fig=scanner(t,top,base,prop)
+        else:
+            fig=cutoff(t,top,base,p)
+        st.plotly_chart(fig,use_container_width=True,config={'displaylogo':False,'scrollZoom':True,'toImageButtonOptions':{'format':'png','filename':'rockprint_visual','scale':2}})
+    except ValueError as e:
+        st.info(str(e))
+        st.caption('Use the analysis interval controls or switch to Log interpretation for the full data.')
+
+elif view=='Log interpretation':
     st.subheader('Formation fingerprint')
     st.caption('Measured depth increases downward. Dotted red lines indicate current cutoffs. Porosity: green density, blue neutron (if present), dark effective. Pay track: green pay, pale non-pay, gray invalid, blank gaps.')
     st.plotly_chart(tracks(t,top,base,p),use_container_width=True,config={'displaylogo':False,'toImageButtonOptions':{'format':'png','filename':'rockprint_tracks','scale':2}})
-with cross:
+elif view=='Pickett crossplot':
     st.subheader('Resistivity × porosity'); st.caption('Archie reference lines are calculated using the selected Rw, a, m and n. Colors indicate Vsh; reference lines are not an automatic Rw fit.')
     st.plotly_chart(pickett(q,p),use_container_width=True,config={'displaylogo':False})
-with sens:
+elif view=='Cutoff sensitivity':
     st.subheader('How robust is your net pay?'); st.caption('Net pay across alternative porosity and water saturation cutoffs, at the current shale cutoff. Cross marks current settings; may be outside plotted grid for extreme settings.')
     st.plotly_chart(sensitivity_plot(t,top,base,p),use_container_width=True,config={'displaylogo':False})
-with report:
+elif view=='Results & export':
     st.subheader('Interval results'); st.dataframe(intervals(t,top,base),hide_index=True,use_container_width=True)
     st.write(f'Net reservoir: **{s["net_res"]:.2f} m MD** · Valid coverage: **{s["valid"]:.2f} m MD** · Hydrocarbon pore-thickness proxy in pay: **{s["hcpv"]:.3f} m MD**')
     # Include boundary sample supports even when centers fall outside interval.
@@ -114,7 +142,7 @@ with report:
     with c2: st.download_button('Download pay intervals',intervals(t,top,base).to_csv(index=False).encode(),'rockprint_pay.csv','text/csv',use_container_width=True)
     with c3: st.download_button('Download settings & summary',json.dumps({'source':source_name,'settings':asdict(p),'top_m_md':top,'base_m_md':base,'summary':{k:float(v) if np.isfinite(v) else None for k,v in s.items()}},indent=2),'rockprint_summary.json','application/json',use_container_width=True)
     st.dataframe(export.head(500),hide_index=True,use_container_width=True)
-with method:
+elif view=='Methods & QC':
     st.subheader('Transparent calculations')
     st.latex(r'V_{sh}=\mathrm{clip}\left(\frac{GR-GR_{clean}}{GR_{shale}-GR_{clean}},0,1\right)')
     st.latex(r'\phi_D=\frac{\rho_{ma}-\rho_b}{\rho_{ma}-\rho_f},\qquad \phi_e=\max(0,\phi_t-V_{sh}\phi_{sh})')
